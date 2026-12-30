@@ -1,4 +1,6 @@
 {
+  "AutoQuest.Objective": "(?:与|和|找)[「『“]?([一-鿿·]{1,12}?)[」』”]?(?:进行)?(?:对话|交谈)",
+  "AutoQuest.Distance": "^([0-9]{1,4})(?:[mM]|米)$",
   "Common.Revive": "复苏",
   "Common.Commissions": "委托",
   "Common.Skip": "跳过",

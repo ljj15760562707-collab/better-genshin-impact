@@ -34,6 +34,26 @@
                    FontSize="18"
                    FontWeight="SemiBold"
                    Text="{i18n:T 独立任务设置}" />
+        <ui:CardExpander Margin="0,0,0,12">
+            <ui:CardExpander.Header>
+                <DockPanel LastChildFill="True">
+                    <controls:SoloTaskButton DockPanel.Dock="Right" Margin="12,0,24,0"
+                                             ActionCommand="{Binding ManageSoloTaskCommand}"
+                                             State="{Binding SoloTaskStates[auto_quest]}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{i18n:T 主线短程追踪与对话}" />
+                        <TextBlock Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                   TextWrapping="Wrap" Text="{i18n:T 简中 1080p · 默认预览 30 秒 · 请先手动追踪对话任务}" />
+                    </StackPanel>
+                </DockPanel>
+            </ui:CardExpander.Header>
+            <StackPanel>
+                <ui:TextBox PlaceholderText="{i18n:T 目标 NPC 全名}" MaxLength="12"
+                            Text="{Binding QuestNpc, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <CheckBox Margin="0,8,0,0" IsChecked="{Binding QuestExecute, Mode=TwoWay}"
+                          Content="{i18n:T 仅本次允许移动和自动选择对话选项（单段）}" />
+            </StackPanel>
+        </ui:CardExpander>
         <!--  ~1~  停止任务  @1@  -->
         <!-- <ui:CardControl Margin="0,0,0,12" Icon="{ui:SymbolIcon DismissCircle24}"> -->
         <!--     <ui:CardControl.Header> -->

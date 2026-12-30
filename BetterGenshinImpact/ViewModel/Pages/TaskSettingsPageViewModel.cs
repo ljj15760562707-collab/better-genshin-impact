@@ -15,6 +15,7 @@ using BetterGenshinImpact.GameTask.AutoGeniusInvokation;
 using BetterGenshinImpact.GameTask.AutoLeyLineOutcrop;
 using BetterGenshinImpact.GameTask.AutoStygianOnslaught;
 using BetterGenshinImpact.GameTask.AutoWood;
+using BetterGenshinImpact.GameTask.AutoQuest;
 using BetterGenshinImpact.GameTask.Common.Element.Assets;
 using BetterGenshinImpact.GameTask.Common.Reward;
 using BetterGenshinImpact.GameTask.GetGridIcons;
@@ -59,6 +60,14 @@ namespace BetterGenshinImpact.ViewModel.Pages;
 
 public partial class TaskSettingsPageViewModel : ViewModel
 {
+    /// <summary>本次运行的目标 NPC，不保存到公共配置。</summary>
+    [ObservableProperty]
+    private string _questNpc = string.Empty;
+
+    /// <summary>仅本次启动允许自动操作，默认为预览。</summary>
+    [ObservableProperty]
+    private bool _questExecute;
+
     public AllConfig Config { get; set; }
 
     /// <summary>秘境树脂入口，与旧一条龙秘境入口同步同一配置。</summary>
@@ -593,6 +602,10 @@ public partial class TaskSettingsPageViewModel : ViewModel
     {
         switch (taskId)
         {
+            case AutoQuestTask.TaskId:
+                var quest = new AutoQuestParam { Execute = QuestExecute, Npc = QuestNpc };
+                QuestExecute = false;
+                return quest;
             case UseRedemptionCodeTask.TaskId:
                 var codes = PromptForRedeemCodes();
                 return codes is null ? null : new UseRedemptionCodeParam { Codes = codes };

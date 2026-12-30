@@ -7,6 +7,16 @@ namespace BetterGenshinImpact.GameTask.I18n;
 /// </summary>
 public static class GameTextKeys
 {
+    /// <summary>对话任务识别规则。</summary>
+    public static class AutoQuest
+    {
+        /// <summary>捕获对话对象名称。</summary>
+        public const string Objective = "AutoQuest.Objective";
+
+        /// <summary>捕获标记附近的距离。</summary>
+        public const string Distance = "AutoQuest.Distance";
+    }
+
     public static class Common
     {
         /// <summary>复苏</summary>

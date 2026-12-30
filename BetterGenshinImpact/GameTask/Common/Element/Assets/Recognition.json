@@ -104,6 +104,14 @@
       "roi": "@inventoryTopRight",
       "draw": false
     },
+    "QuestYellowPoint": {
+      "type": "TemplateMatch",
+      "template": "yellow_track_point_28x.png",
+      "roi": "rect(300 * s, 75 * s, 1320 * s, 915 * s)",
+      "threshold": 0.76,
+      "maxMatchCount": 2,
+      "draw": false
+    },
     "BlueTrackPoint": {
       "type": "TemplateMatch",
       "template": "blue_track_point_28x.png",

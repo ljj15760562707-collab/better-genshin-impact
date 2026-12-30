@@ -8,6 +8,17 @@
 
 [AutoQuest 0.1.0](../Extensions/AutoQuest/README.md) 是独立 JS 脚本。只将 `Extensions/AutoQuest` 整个文件夹复制到 BetterGI 的 `User/JsScript` 下。主程序构建不会自动安装脚本。默认预览 30 秒，不发送操作。
 
+## C# 原生实验版
+
+入口为「独立任务设置 → 主线短程追踪与对话」。原生版与 JS 版是两个独立入口，请选择其中一个运行。原生版不需要安装 JS 脚本，也不会读取 JS 设置。
+
+1. 使用简中游戏界面，确认识别帧为 1920×1080。在游戏中手动追踪一项对话任务。脚本和原生版都不能判断该任务是否属于主线。
+2. 默认启动 30 秒预览，在日志检查 Npc、Meters、Offset 和 Interaction。预览不会触发本任务的移动、交互或自动剧情。
+3. 执行模式只适用于同层开阔短程场景。填写一个 NPC 全名并勾选本次操作开关，提交参数后开关自动复位。仅在目标文字与交互提示同名时交互，交互后才临时启用 AutoSkip。它可能自动选择选项，请避开重要剧情分支。自动提交物品、领取奖励、派遣和弹窗翻页均关闭。
+4. 距离限制为 1 至 80 米，最多刷新两次。无进展、任务不明或超时后需人工接管。返回主界面只代表对话结束，不保证任务已完成。没有自动避障、跨层导航、战斗、解谜和连续多段接续。
+
+原生任务位于 [GameTask/AutoQuest](../BetterGenshinImpact/GameTask/AutoQuest)。QuestVision 读取模板和 OCR，QuestPolicy 处理连续帧和超时，AutoQuestTask 管理输入与资源。更新官方版本时检查任务页面及 ViewModel、Common/Element 识别表和 GameTask/I18n 文本表。
+
 ## 里程碑与验收
 
 | 阶段 | 工作 | 验收条件 |
@@ -16,7 +27,7 @@
 | 0.2 识别验证 | 使用遮盖 UID 的简中 1080p 截图，覆盖远处目标、近处交互、对话及负例 | 逐帧核对名称、距离、横向偏移。错误 NPC、遮挡或多个目标时不得误操作 |
 | 0.3 分层 | 封装截图、OCR、按键和剧情调度接口，提取可重放的状态判断逻辑 | 缺少接口时停止或仅预览，异常路径释放资源，原有测试通过 |
 | 0.4 导航 | 先验证同层短程定位和进度判断，再评估预设路线 | 无进展、目标变化或界面未知时停止，记录原因并允许人工接管 |
-| C# 接入评估 | 明确 JS 接口无法满足的需求后再评估独立类库及 WPF 入口 | 依赖单向，采用 MVVM，记录上游文件改动，通过解决方案构建和回归测试 |
+| C# 原生集成 | 复用独立任务注册表、MVVM 启停命令和调度器触发器租约 | 通过构建、注册表和离线帧回放检查。真实场景另行验证 |
 
 ## 分支与版本升级
 
@@ -39,4 +50,5 @@ node --test Extensions/AutoQuest.test.cjs
 
 ```powershell
 dotnet msbuild BetterGenshinImpact.sln -restore -p:Configuration=Debug -nologo -tl:off -clp:ErrorsOnly
+dotnet test Test/BetterGenshinImpact.UnitTest/BetterGenshinImpact.UnitTest.csproj --no-build --filter "FullyQualifiedName~AutoQuestTests"
 ```
