@@ -1,0 +1,6 @@
+[
+  {"name":"execute","type":"checkbox","label":"允许按键、移动视角及自动对话（默认仅预览）","default":false},
+  {"name":"names","type":"input-text","label":"允许交互的 NPC 名称，多个用逗号分隔。留空仅按任务文本匹配"},
+  {"name":"keepVoice","type":"checkbox","label":"保留语音，不快速推进对白","default":false},
+  {"name":"continueNext","type":"checkbox","label":"对话后继续识别下一目标（最多三段）","default":false}
+]

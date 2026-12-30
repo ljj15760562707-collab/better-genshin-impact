@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "name": "主线短程追踪与对话（实验版）",
+  "version": "0.1.0",
+  "bgiVersion": "0.69.0",
+  "authors": [{"name": "liujunjie"}],
+  "description": "简中 1920×1080。默认只识别，先在游戏中追踪目标。仅适合开阔地短程对话任务。",
+  "main": "main.js",
+  "settingsUi": "settings.json"
+}
