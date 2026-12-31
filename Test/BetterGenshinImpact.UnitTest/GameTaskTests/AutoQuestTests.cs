@@ -104,6 +104,112 @@ public sealed class AutoQuestTests
         Assert.Equal(QuestAction.Stop, policy.Next(frame, TimeSpan.Zero));
     }
 
+    /// <summary>按客户区推导识别帧，并与生产截图链路的缩放结果逐项核对。</summary>
+    [Theory]
+    [InlineData(1920, 1080, 1920, 1080, "Wide16x9")]
+    [InlineData(2560, 1440, 1920, 1080, "Wide16x9")]
+    [InlineData(3840, 2160, 1920, 1080, "Wide16x9")]
+    [InlineData(2560, 1600, 1920, 1200, "Tall16x10")]
+    [InlineData(1920, 1200, 1920, 1200, "Tall16x10")]
+    [InlineData(1280, 720, 1280, 720, null)]
+    [InlineData(3440, 1440, 2580, 1080, null)]
+    [InlineData(1440, 1080, 1440, 1080, null)]
+    public void MatchesProductionFrameDerivation(int clientWidth, int clientHeight, int frameWidth, int frameHeight, string? aspect)
+    {
+        Assert.True(QuestLayout.TryExpectedFrame(clientWidth, clientHeight, out var expectedWidth, out var expectedHeight));
+        Assert.Equal((frameWidth, frameHeight), (expectedWidth, expectedHeight));
+        using var derived = new GameCaptureRegion(new Mat(clientHeight, clientWidth, MatType.CV_8UC3, Scalar.Black), 0, 0).DeriveTo1080P();
+        Assert.Equal((frameWidth, frameHeight), (derived.Width, derived.Height));
+
+        var accepted = QuestLayout.TryCreate(clientWidth, clientHeight, derived.Width, derived.Height,
+            out var layout, out var reasonCode, out _);
+        if (aspect is null)
+        {
+            Assert.False(accepted);
+            Assert.Equal("unsupported_size", reasonCode);
+        }
+        else
+        {
+            Assert.True(accepted);
+            Assert.Equal(aspect, layout!.Aspect.ToString());
+        }
+    }
+
+    /// <summary>验证两种画幅的比例、中心和留白，同比例不同客户区得到一致布局。</summary>
+    [Fact]
+    public void ComputesCenterScaleAndMargins()
+    {
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
+        Assert.Equal((960, 540), (wide.CenterX, wide.CenterY));
+        Assert.Equal(1d, wide.Scale);
+        Assert.Equal((0, 0), (wide.MarginX, wide.MarginY));
+        Assert.True(wide.Executable);
+
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+        Assert.Equal((960, 600), (tall.CenterX, tall.CenterY));
+        Assert.Equal(1d, tall.Scale);
+        Assert.Equal((0, 60), (tall.MarginX, tall.MarginY));
+        Assert.False(tall.Executable);
+
+        Assert.True(QuestLayout.TryCreate(1920, 1200, 1920, 1200, out var native, out _, out _));
+        Assert.Equal((tall.CenterX, tall.CenterY, tall.Scale, tall.MarginY),
+            (native.CenterX, native.CenterY, native.Scale, native.MarginY));
+    }
+
+    /// <summary>16:10 允许预览，但执行模式与未适配画幅均返回明确原因。</summary>
+    [Fact]
+    public void AuthorizesPreviewAndRejectsUncalibratedExecution()
+    {
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+        Assert.True(tall.TryAuthorize(false, out _, out _));
+        Assert.False(tall.TryAuthorize(true, out var code, out var message));
+        Assert.Equal("uncalibrated_size", code);
+        Assert.Contains("仅支持预览", message);
+
+        Assert.True(QuestLayout.TryCreate(2560, 1440, 1920, 1080, out var wide, out _, out _));
+        Assert.True(wide.TryAuthorize(true, out _, out _));
+    }
+
+    /// <summary>空帧、未知比例和客户区不一致返回可区分的原因。</summary>
+    [Theory]
+    [InlineData(0, 0, 0, 0, "empty_frame")]
+    [InlineData(1920, 1080, 0, 0, "empty_frame")]
+    [InlineData(2560, 1600, 1920, 1080, "frame_mismatch")]
+    [InlineData(1920, 1080, 1280, 720, "frame_mismatch")]
+    [InlineData(1280, 720, 1280, 720, "unsupported_size")]
+    [InlineData(3440, 1440, 2580, 1080, "unsupported_size")]
+    [InlineData(1440, 1080, 1440, 1080, "unsupported_size")]
+    public void RejectsInvalidFrameWithReason(int clientWidth, int clientHeight, int frameWidth, int frameHeight, string reasonCode)
+    {
+        Assert.False(QuestLayout.TryCreate(clientWidth, clientHeight, frameWidth, frameHeight, out var layout, out var code, out var message));
+        Assert.Null(layout);
+        Assert.Equal(reasonCode, code);
+        Assert.NotEmpty(message);
+    }
+
+    /// <summary>左上与中心锚点的坐标换算，以及越界和空区域的拒绝原因。</summary>
+    [Fact]
+    public void MapsReferenceRectsAndRejectsOverflow()
+    {
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+        var quest = new Rect(0, 220, 650, 235);
+        Assert.True(tall.TryMapRect(quest, QuestAnchor.TopLeft, out var mapped, out _));
+        Assert.Equal(quest, mapped);
+
+        var prompt = new Rect(1090, 330, 60, 420);
+        Assert.True(tall.TryMapRect(prompt, QuestAnchor.Center, out mapped, out _));
+        Assert.Equal(new Rect(1090, 390, 60, 420), mapped);
+
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
+        Assert.True(wide.TryMapRect(prompt, QuestAnchor.Center, out mapped, out _));
+        Assert.Equal(prompt, mapped);
+
+        Assert.False(tall.TryMapRect(new Rect(1800, 1000, 200, 100), QuestAnchor.TopLeft, out _, out var message));
+        Assert.Contains("越界", message);
+        Assert.False(tall.TryMapRect(new Rect(0, 1150, 100, 100), QuestAnchor.TopLeft, out _, out _));
+        Assert.False(tall.TryMapRect(new Rect(0, 0, 0, 10), QuestAnchor.TopLeft, out _, out _));
+    }
+
     /// <summary>重复输入同一帧以模拟稳定识别。</summary>
     private static QuestAction Confirm(QuestPolicy policy, QuestFrame frame)
     {

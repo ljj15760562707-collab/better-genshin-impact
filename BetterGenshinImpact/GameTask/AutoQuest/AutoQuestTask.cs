@@ -40,6 +40,7 @@ public sealed class AutoQuestTask(GameRuntime runtime, AllConfig config) : ISolo
         var policy = new QuestPolicy(name);
         var vision = new QuestVision(language);
         QuestFrame? previous = null;
+        QuestLayout? layout = null;
         IDisposable? dialogue = null;
         try
         {
@@ -49,9 +50,31 @@ public sealed class AutoQuestTask(GameRuntime runtime, AllConfig config) : ISolo
                 QuestFrame frame;
                 using (var capture = runtime.CaptureToRectArea())
                 {
-                    if (capture.Width != 1920 || capture.Height != 1080)
-                        return SoloTaskResult.Skipped("unsupported_size", "需要 1920×1080 识别画面");
-                    frame = vision.Observe(capture);
+                    // 读取游戏客户区与实际识别帧，集中校验画幅；无有效画面或未适配时说明原因并退出。
+                    var viewport = runtime.Window.Viewport;
+                    if (!QuestLayout.TryCreate(viewport.Width, viewport.Height, capture.Width, capture.Height,
+                            out var current, out var reasonCode, out var message))
+                        return SoloTaskResult.Skipped(reasonCode, message);
+
+                    // 16:10 等未校准画幅只开放预览，执行前直接拒绝，避免按未校准锚点操作键鼠。
+                    if (!current.TryAuthorize(param.Execute, out var modeCode, out var modeMessage))
+                        return SoloTaskResult.Skipped(modeCode, modeMessage);
+
+                    if (layout is null)
+                    {
+                        layout = current;
+                        Logger.LogInformation(
+                            "识别画幅 客户区 {ClientWidth}×{ClientHeight} → 识别帧 {FrameWidth}×{FrameHeight}（{Aspect}），中心 ({CenterX},{CenterY})，上下留白 {MarginY}",
+                            current.ClientWidth, current.ClientHeight, current.FrameWidth, current.FrameHeight,
+                            current.Aspect, current.CenterX, current.CenterY, current.MarginY);
+                    }
+                    else if (layout.FrameWidth != current.FrameWidth || layout.FrameHeight != current.FrameHeight)
+                    {
+                        // 运行中画幅变化时丢弃旧状态，避免沿用旧画幅的坐标继续识别或操作。
+                        return SoloTaskResult.Unverified("识别画面尺寸已变化，已停止操作，请重新运行");
+                    }
+
+                    frame = vision.Observe(capture, current);
                 }
 
                 if (frame != previous)

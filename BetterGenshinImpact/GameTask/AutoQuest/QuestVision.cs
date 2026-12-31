@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 
 namespace BetterGenshinImpact.GameTask.AutoQuest;
 
-/// <summary>在同一张 1080p 截图上获取任务、交互提示与标记，避免跨帧拼接。@author liujunjie</summary>
+/// <summary>在同一张识别帧上获取任务、交互提示与标记，避免跨帧拼接。@author liujunjie</summary>
 internal sealed class QuestVision(string language)
 {
     /// <summary>任务目标文本规则。</summary>
@@ -58,8 +58,8 @@ internal sealed class QuestVision(string language)
         return string.Concat(rows[0].Text.Where(c => !char.IsWhiteSpace(c)));
     }
 
-    /// <summary>只识别单一目标。交互提示优先于移动，遇到多个候选不猜测。</summary>
-    internal QuestFrame Observe(ImageRegion frame)
+    /// <summary>只识别单一目标。交互提示优先于移动，遇到多个候选不猜测；偏移统一按布局中心计算。</summary>
+    internal QuestFrame Observe(ImageRegion frame, QuestLayout layout)
     {
         if (Bv.IsInTalkUi(frame)) return new QuestFrame(Talk: true);
         if (!Bv.IsInMainUi(frame)) return new QuestFrame();
@@ -82,7 +82,7 @@ internal sealed class QuestVision(string language)
         var values = Read(frame, RecognitionObject.Ocr(point.X - 70, point.Y - 65, 140, 140))
             .Select(row => _distance.Match(row.Text)).Where(match => match.Success).ToArray();
         int? meters = values.Length == 1 && int.TryParse(values[0].Groups[1].Value, out var m) ? m : null;
-        return result with { Meters = meters, Offset = point.X - frame.Width / 2 };
+        return result with { Meters = meters, Offset = point.X - layout.CenterX };
     }
 
     /// <summary>仅复制识别值，及时释放派生区域，不跨帧持有 OpenCV 资源。</summary>
