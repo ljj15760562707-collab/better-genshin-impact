@@ -45,3 +45,5 @@ node --test Extensions/AutoQuest.test.cjs
 dotnet msbuild BetterGenshinImpact.sln -restore -p:Configuration=Debug -nologo -tl:off -clp:ErrorsOnly
 dotnet test Test/BetterGenshinImpact.UnitTest/BetterGenshinImpact.UnitTest.csproj --no-build --filter "FullyQualifiedName~AutoQuestTests"
 ```
+
+截图回放将 `AUTOQUEST_DATA` 指向含 `Screenshots` 的样本目录后执行 `QuestReplayTests`。回放按样本类别分别统计：原生识别帧不缩放，缩放样本按原始宽高比等比适配并居中留边，合成帧只验证几何；输出 `Reports/replay.tsv`（尺寸、期望值、耗时、错误）、`replay-summary.txt`（分类汇总与未验证项）和 `replay-geometry.tsv`。未设置 `AUTOQUEST_DATA` 时明确报告未验证。
