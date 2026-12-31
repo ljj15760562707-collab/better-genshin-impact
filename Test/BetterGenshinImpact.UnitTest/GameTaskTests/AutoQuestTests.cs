@@ -36,6 +36,9 @@ public sealed class AutoQuestTests
     [InlineData("和「安柏」进行交谈", "安柏")]
     [InlineData("与琴对话与安柏对话", "")]
     [InlineData("击败敌人", "")]
+    [InlineData("与安柏对话高处21m", "")]
+    [InlineData("与琴对话低处9米", "")]
+    [InlineData("月亮升起的地方与酒保对话[V]点击追踪", "酒保")]
     public void ParsesGameText(string text, string expected) =>
         Assert.Equal(expected, new QuestVision("zh-Hans").ParseObjective(text));
 

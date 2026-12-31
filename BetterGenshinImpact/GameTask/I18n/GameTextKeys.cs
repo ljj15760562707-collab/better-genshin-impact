@@ -15,6 +15,9 @@ public static class GameTextKeys
 
         /// <summary>捕获标记附近的距离。</summary>
         public const string Distance = "AutoQuest.Distance";
+
+        /// <summary>任务提示明确标注跨层。</summary>
+        public const string Vertical = "AutoQuest.Vertical";
     }
 
     public static class Common
