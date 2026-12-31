@@ -34,14 +34,17 @@ public sealed class QuestReplayTests
             using var src = Cv2.ImRead(path);
             Assert.False(src.Empty(), Path.GetFileName(path));
             using var frame = new ImageRegion(src.Resize(new Size(1920, 1080)), 0, 0);
+            Assert.True(QuestLayout.TryCreate(frame.Width, frame.Height, frame.Width, frame.Height,
+                out var layout, out _, out _));
+            Assert.True(QuestRegions.TryObjective(layout, out var tracker, out _));
             var timer = Stopwatch.StartNew();
             using var main = frame.Find(ElementRecognition.Get("PaimonMenu", frame));
             using var talkMatch = frame.Find(talkRule);
             var talk = talkMatch.IsExist();
-            var markers = QuestVision.LocateMarkers(frame, out var promptY);
-            using var quest = new Mat(frame.SrcMat, new Rect(0, 220, 650, 235));
+            var markers = QuestVision.LocateMarkers(frame, layout, out var promptY);
+            using var quest = new Mat(frame.SrcMat, tracker);
             var text = string.Concat(ocr.OcrResult(quest).Regions.Select(r => r.Text)).Replace(" ", "");
-            var name = promptY is > 0 ? QuestVision.ReadInteraction(frame, promptY.Value, ocr) : "";
+            var name = promptY is > 0 ? QuestVision.ReadInteraction(frame, layout, promptY.Value, ocr) : "";
             if (promptY.HasValue) Assert.Empty(markers);
             report.WriteLine(string.Join("\t", Path.GetFileName(path), main.IsExist(), talk, text,
                 vision.ParseObjective(text), promptY.HasValue, name, string.Join(";", markers), timer.ElapsedMilliseconds));

@@ -19,7 +19,7 @@
 3. 执行模式只适用于同层开阔短程场景。填写一个 NPC 全名并勾选本次操作开关，提交参数后开关自动复位。仅在目标文字与交互提示同名时交互，交互后才临时启用 AutoSkip。它可能自动选择选项，请避开重要剧情分支。自动提交物品、领取奖励、派遣和弹窗翻页均关闭。
 4. 距离限制为 1 至 80 米，最多刷新两次。无进展、任务不明或超时后需人工接管。返回主界面只代表对话结束，不保证任务已完成。没有自动避障、跨层导航、战斗、解谜和连续多段接续。
 
-原生任务位于 [GameTask/AutoQuest](../BetterGenshinImpact/GameTask/AutoQuest)。QuestLayout 集中校验客户区与识别帧、计算比例/中心/留白和锚点坐标换算，QuestVision 读取模板和 OCR，QuestPolicy 处理连续帧和超时，AutoQuestTask 管理输入与资源。更新官方版本时检查任务页面及 ViewModel、Common/Element 识别表和 GameTask/I18n 文本表。
+原生任务位于 [GameTask/AutoQuest](../BetterGenshinImpact/GameTask/AutoQuest)。QuestLayout 集中校验客户区与识别帧、计算比例/中心/留白和锚点坐标换算，QuestRegions 统一任务栏、F 提示、相邻选项、标记搜索区与距离框的 1080p 参考区域及锚定方式（越界裁剪或放弃），QuestVision 读取模板和 OCR，QuestPolicy 处理连续帧和超时，AutoQuestTask 管理输入与资源。更新官方版本时检查任务页面及 ViewModel、Common/Element 识别表和 GameTask/I18n 文本表。
 
 
 ## 分支与版本升级

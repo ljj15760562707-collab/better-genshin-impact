@@ -17,16 +17,17 @@ public sealed class AutoQuestTests
         using var icon = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "GameTask", "Common", "Element",
             "Assets", "1920x1080", "yellow_track_point_28x.png"), ImreadModes.Color);
         Assert.False(icon.Empty());
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
         using var empty = new ImageRegion(canvas.Clone(), 0, 0);
-        Assert.Empty(QuestVision.LocateMarkers(empty));
+        Assert.Empty(QuestVision.LocateMarkers(empty, wide));
         using var first = new Mat(canvas, new Rect(700, 350, icon.Width, icon.Height));
         icon.CopyTo(first);
         using var single = new ImageRegion(canvas.Clone(), 0, 0);
-        Assert.Equal((700 + icon.Width / 2, 350 + icon.Height / 2), Assert.Single(QuestVision.LocateMarkers(single)));
+        Assert.Equal((700 + icon.Width / 2, 350 + icon.Height / 2), Assert.Single(QuestVision.LocateMarkers(single, wide)));
         using var second = new Mat(canvas, new Rect(1200, 400, icon.Width, icon.Height));
         icon.CopyTo(second);
         using var multiple = new ImageRegion(canvas.Clone(), 0, 0);
-        Assert.Equal(2, QuestVision.LocateMarkers(multiple).Length);
+        Assert.Equal(2, QuestVision.LocateMarkers(multiple, wide).Length);
         Assert.Equal(QuestAction.Wait, Confirm(new QuestPolicy("琴"), new QuestFrame("琴", Main: true)));
     }
 
@@ -208,6 +209,114 @@ public sealed class AutoQuestTests
         Assert.Contains("越界", message);
         Assert.False(tall.TryMapRect(new Rect(0, 1150, 100, 100), QuestAnchor.TopLeft, out _, out _));
         Assert.False(tall.TryMapRect(new Rect(0, 0, 0, 10), QuestAnchor.TopLeft, out _, out _));
+    }
+
+    /// <summary>1080p 下各区域与旧硬编码坐标逐位一致，回归保持原语义。</summary>
+    [Fact]
+    public void KeepsLegacyRegionsAt1080p()
+    {
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
+        Assert.True(QuestRegions.TryObjective(wide, out var objective, out _));
+        Assert.Equal(new Rect(0, 220, 650, 235), objective);
+        Assert.True(QuestRegions.TryPrompt(wide, out var prompt, out _));
+        Assert.Equal(new Rect(1090, 330, 60, 420), prompt);
+        Assert.True(QuestRegions.TryMarkerSearch(wide, out var markers, out _));
+        Assert.Equal(new Rect(300, 75, 1320, 915), markers);
+        Assert.True(QuestRegions.TryOptions(wide, 540, out var options, out _));
+        Assert.Equal(new Rect(1210, 444, 278, 192), options);
+        Assert.True(QuestRegions.TryDistance(wide, 900, 500, out var distance, out _));
+        Assert.Equal(new Rect(830, 435, 140, 140), distance);
+        Assert.Equal(21, QuestRegions.OptionToleranceOf(wide));
+    }
+
+    /// <summary>16:10 各区域按锚点换算，全部落在帧内，且同一语义相对位置与 16:9 一致。</summary>
+    [Fact]
+    public void AnchorsRegionsForTallFrame()
+    {
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+
+        // 任务栏贴左上角：上下不移。
+        Assert.True(QuestRegions.TryObjective(tall, out var objective, out _));
+        Assert.Equal(new Rect(0, 220, 650, 235), objective);
+
+        // F 键随画面中心下移 MarginY。
+        Assert.True(QuestRegions.TryPrompt(tall, out var prompt, out _));
+        Assert.Equal(new Rect(1090, 390, 60, 420), prompt);
+        Assert.True(QuestRegions.TryPrompt(wide, out var widePrompt, out _));
+        Assert.Equal(widePrompt.Y + tall.CenterY - wide.CenterY, prompt.Y);
+
+        // 标记搜索区按边缘留白，覆盖 16:10 底部扩展区。
+        Assert.True(QuestRegions.TryMarkerSearch(tall, out var markers, out _));
+        Assert.Equal(new Rect(300, 75, 1320, 1035), markers);
+        Assert.Equal(1200 - markers.Y - markers.Height, QuestRegions.MarkerInsetBottom);
+        Assert.Equal(1920 - markers.X - markers.Width, QuestRegions.MarkerInsetRight);
+
+        // 选项文字水平随中心、纵向随 F 行。
+        Assert.True(QuestRegions.TryOptions(tall, 600, out var options, out _));
+        Assert.Equal(new Rect(1210, 504, 278, 192), options);
+
+        // 距离框锚定在标记位置，同尺寸。
+        Assert.True(QuestRegions.TryDistance(tall, 900, 500, out var distance, out _));
+        Assert.Equal(new Rect(830, 435, 140, 140), distance);
+
+        foreach (var region in new[] { objective, prompt, markers, options, distance })
+            Assert.True(region.X >= 0 && region.Y >= 0 && region.X + region.Width <= tall.FrameWidth
+                        && region.Y + region.Height <= tall.FrameHeight, region.ToString());
+    }
+
+    /// <summary>边缘区域安全裁剪，完全在帧外的区域放弃并给出原因。</summary>
+    [Fact]
+    public void ClipsOrAbandonsRegionsAtFrameEdge()
+    {
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+
+        Assert.True(QuestRegions.TryDistance(tall, 10, 10, out var distance, out var message));
+        Assert.Equal(new Rect(0, 0, 80, 85), distance);
+        Assert.Contains("裁剪", message);
+        Assert.False(QuestRegions.TryDistance(tall, -500, -500, out _, out message));
+        Assert.Contains("放弃", message);
+
+        Assert.True(QuestRegions.TryOptions(tall, 20, out var options, out message));
+        Assert.Equal(new Rect(1210, 0, 278, 116), options);
+        Assert.Contains("裁剪", message);
+
+        Assert.True(QuestRegions.Clip(tall, new Rect(1900, 1190, 100, 100), out var corner, out _));
+        Assert.Equal(new Rect(1900, 1190, 20, 10), corner);
+    }
+
+    /// <summary>16:10 下扩展区内的标记与下移后的 F 键都能识别，旧 1080p 区域则不覆盖。</summary>
+    [Fact]
+    public void FindsMarkersAndPromptInTallFrame()
+    {
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
+        using var canvas = new Mat(1200, 1920, MatType.CV_8UC3, Scalar.Black);
+        using var icon = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "GameTask", "Common", "Element",
+            "Assets", "1920x1080", "yellow_track_point_28x.png"), ImreadModes.Color);
+        Assert.False(icon.Empty());
+
+        // 标记位于 1080 参考搜索区（y<=990）之外、16:10 扩展区内。
+        using var bottom = new Mat(canvas, new Rect(700, 1000, icon.Width, icon.Height));
+        icon.CopyTo(bottom);
+        using var tallMarkers = new ImageRegion(canvas.Clone(), 0, 0);
+        var found = Assert.Single(QuestVision.LocateMarkers(tallMarkers, tall));
+        Assert.Equal((700 + icon.Width / 2, 1000 + icon.Height / 2), found);
+        using var wideMarkers = new ImageRegion(canvas.Clone(), 0, 0);
+        Assert.Empty(QuestVision.LocateMarkers(wideMarkers, wide));
+
+        // F 键粘贴在 y=760：16:10 下移区域（390~810）覆盖，1080p 区域（330~750）不覆盖。
+        using var f = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "GameTask", "AutoPick", "Assets",
+            "1920x1080", "F.png"), ImreadModes.Color);
+        Assert.False(f.Empty());
+        using var prompt = new Mat(canvas, new Rect(1100, 760, f.Width, f.Height));
+        f.CopyTo(prompt);
+        using var tallPrompt = new ImageRegion(canvas.Clone(), 0, 0);
+        Assert.Empty(QuestVision.LocateMarkers(tallPrompt, tall, out var tallPromptY));
+        Assert.Equal(760 + f.Height / 2, tallPromptY);
+        using var widePrompt = new ImageRegion(canvas.Clone(), 0, 0);
+        QuestVision.LocateMarkers(widePrompt, wide, out var widePromptY);
+        Assert.Null(widePromptY);
     }
 
     /// <summary>重复输入同一帧以模拟稳定识别。</summary>
