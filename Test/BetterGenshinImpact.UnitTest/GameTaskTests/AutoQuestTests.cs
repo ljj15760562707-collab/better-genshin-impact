@@ -319,6 +319,46 @@ public sealed class AutoQuestTests
         Assert.Null(widePromptY);
     }
 
+    /// <summary>窗口移动、尺寸变化、切屏和 DPI 变化都会触发重新校验；预览文案显示实际画幅与识别字段。</summary>
+    [Fact]
+    public void DetectsDisplayChangesAndDescribesPreview()
+    {
+        var guard = new QuestDisplayGuard(new QuestDisplayState(0, 0, 1920, 1080, 1.0f));
+        Assert.Equal(QuestDisplayChange.None, guard.Update(new QuestDisplayState(0, 0, 1920, 1080, 1.0f)));
+        // 切到另一块屏：客户区尺寸相同但原点变化，同样必须重新校验，不沿用旧坐标。
+        Assert.Equal(QuestDisplayChange.Moved, guard.Update(new QuestDisplayState(1920, 0, 1920, 1080, 1.0f)));
+        Assert.Equal(QuestDisplayChange.Resized, guard.Update(new QuestDisplayState(1920, 0, 2560, 1600, 1.0f)));
+        Assert.Equal(QuestDisplayChange.Dpi, guard.Update(new QuestDisplayState(1920, 0, 2560, 1600, 1.25f)));
+        Assert.Equal(QuestDisplayChange.Moved | QuestDisplayChange.Resized | QuestDisplayChange.Dpi,
+            guard.Update(new QuestDisplayState(0, 0, 3440, 1440, 1.5f)));
+        Assert.Equal("无变化", QuestDisplayGuard.Describe(QuestDisplayChange.None));
+        Assert.Contains("DPI", QuestDisplayGuard.Describe(QuestDisplayChange.Dpi));
+        Assert.Contains("窗口尺寸", QuestDisplayGuard.Describe(QuestDisplayChange.Resized));
+        Assert.Contains("显示器", QuestDisplayGuard.Describe(QuestDisplayChange.Moved));
+
+        Assert.True(QuestLayout.TryCreate(2560, 1600, 1920, 1200, out var tall, out _, out _));
+        var frame = new QuestFrame("琴", Main: true, Meters: 6, Offset: 12, Prompt: true, Interaction: "琴");
+        var text = QuestPreview.Describe(tall, frame);
+        Assert.Contains("画幅 1920×1200（Tall16x10，仅预览）", text);
+        Assert.Contains("目标=琴", text);
+        Assert.Contains("距离=6米", text);
+        Assert.Contains("偏移=12", text);
+        Assert.Contains("交互=琴", text);
+
+        Assert.True(QuestLayout.TryCreate(1920, 1080, 1920, 1080, out var wide, out _, out _));
+        Assert.Contains("画幅 1920×1080（Wide16x9，可执行）", QuestPreview.Describe(wide, new QuestFrame("琴", Main: true)));
+        Assert.Contains("距离=未知", QuestPreview.Describe(wide, new QuestFrame("琴", Main: true)));
+        Assert.Contains("标记缺失", QuestPreview.Describe(wide, new QuestFrame("琴", Main: true, Missing: true)));
+        Assert.Contains("剧情中", QuestPreview.Describe(wide, new QuestFrame(Talk: true)));
+        Assert.Contains("交互=未识别", QuestPreview.Describe(wide, new QuestFrame("琴", Main: true, Prompt: true)));
+
+        // 允许执行的画幅写入统一文案，并随拒绝原因一起返回。
+        Assert.Contains("1920×1080", QuestLayout.AllowedSummary);
+        Assert.Contains("仅预览", QuestLayout.AllowedSummary);
+        Assert.Contains(QuestLayout.AllowedSummary, QuestPreview.Refused("empty_frame", "未获取到有效画面"));
+        Assert.Contains(QuestLayout.AllowedSummary, tall.TryAuthorize(true, out _, out var message) ? "" : message);
+    }
+
     /// <summary>重复输入同一帧以模拟稳定识别。</summary>
     private static QuestAction Confirm(QuestPolicy policy, QuestFrame frame)
     {

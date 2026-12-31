@@ -34,6 +34,9 @@ internal sealed class QuestLayout
     /// <summary>16:10 识别帧高度，宽度与参考画布一致。</summary>
     private const int TallFrameHeight = 1200;
 
+    /// <summary>当前版本允许的画幅：仅 16:9 可执行，16:10 仅预览。</summary>
+    public const string AllowedSummary = "可执行画幅 1920×1080（16:9）；仅预览 1920×1200（16:10）";
+
     /// <summary>按已校验的客户区和识别帧创建布局。</summary>
     private QuestLayout(int clientWidth, int clientHeight, int frameWidth, int frameHeight, QuestAspect aspect)
     {
@@ -157,7 +160,7 @@ internal sealed class QuestLayout
         }
 
         reasonCode = "uncalibrated_size";
-        message = $"识别画幅 {FrameWidth}×{FrameHeight} 仅支持预览，HUD 锚点尚未校准，暂不允许执行";
+        message = $"识别画幅 {FrameWidth}×{FrameHeight} 仅支持预览，HUD 锚点尚未校准，暂不允许执行；{AllowedSummary}";
         return false;
     }
 

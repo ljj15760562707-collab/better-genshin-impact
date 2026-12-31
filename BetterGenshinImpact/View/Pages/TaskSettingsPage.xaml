@@ -43,7 +43,7 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{i18n:T 主线短程追踪与对话}" />
                         <TextBlock Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
-                                   TextWrapping="Wrap" Text="{i18n:T 简中 1080p · 默认预览 30 秒 · 请先手动追踪对话任务}" />
+                                   TextWrapping="Wrap" Text="{i18n:T 简中 · 1920×1080 可执行 / 16:10 仅预览 · 默认预览 30 秒 · 请先手动追踪对话任务}" />
                     </StackPanel>
                 </DockPanel>
             </ui:CardExpander.Header>

@@ -40,7 +40,9 @@ public sealed class AutoQuestTask(GameRuntime runtime, AllConfig config) : ISolo
         var policy = new QuestPolicy(name);
         var vision = new QuestVision(language);
         QuestFrame? previous = null;
+        QuestFrame? lastFrame = null;
         QuestLayout? layout = null;
+        QuestDisplayGuard? display = null;
         IDisposable? dialogue = null;
         try
         {
@@ -50,35 +52,69 @@ public sealed class AutoQuestTask(GameRuntime runtime, AllConfig config) : ISolo
                 QuestFrame frame;
                 using (var capture = runtime.CaptureToRectArea())
                 {
-                    // 读取游戏客户区与实际识别帧，集中校验画幅；无有效画面或未适配时说明原因并退出。
+                    // 读取游戏客户区、屏幕位置与实际识别帧，集中校验画幅；无有效画面或未适配时说明原因并退出。
                     var viewport = runtime.Window.Viewport;
-                    if (!QuestLayout.TryCreate(viewport.Width, viewport.Height, capture.Width, capture.Height,
+                    var state = new QuestDisplayState(viewport.ScreenRect.X, viewport.ScreenRect.Y,
+                        viewport.Width, viewport.Height, viewport.DpiScale);
+                    var change = display?.Update(state) ?? QuestDisplayChange.None;
+                    if (!QuestLayout.TryCreate(state.Width, state.Height, capture.Width, capture.Height,
                             out var current, out var reasonCode, out var message))
-                        return SoloTaskResult.Skipped(reasonCode, message);
+                    {
+                        if (param.Execute) ReleaseKeys();
+                        Logger.LogWarning("{Reason}", QuestPreview.Refused(reasonCode, message));
+                        return SoloTaskResult.Skipped(reasonCode, $"{message}；{QuestLayout.AllowedSummary}");
+                    }
 
                     // 16:10 等未校准画幅只开放预览，执行前直接拒绝，避免按未校准锚点操作键鼠。
                     if (!current.TryAuthorize(param.Execute, out var modeCode, out var modeMessage))
+                    {
+                        Logger.LogWarning("{Reason}", QuestPreview.Refused(modeCode, modeMessage));
                         return SoloTaskResult.Skipped(modeCode, modeMessage);
+                    }
 
                     if (layout is null)
                     {
                         layout = current;
+                        display = new QuestDisplayGuard(state);
                         Logger.LogInformation(
-                            "识别画幅 客户区 {ClientWidth}×{ClientHeight} → 识别帧 {FrameWidth}×{FrameHeight}（{Aspect}），中心 ({CenterX},{CenterY})，上下留白 {MarginY}",
+                            "识别画幅 客户区 {ClientWidth}×{ClientHeight} → 识别帧 {FrameWidth}×{FrameHeight}（{Aspect}），中心 ({CenterX},{CenterY})，上下留白 {MarginY}；{Allowed}",
                             current.ClientWidth, current.ClientHeight, current.FrameWidth, current.FrameHeight,
-                            current.Aspect, current.CenterX, current.CenterY, current.MarginY);
+                            current.Aspect, current.CenterX, current.CenterY, current.MarginY, QuestLayout.AllowedSummary);
                     }
-                    else if (layout.FrameWidth != current.FrameWidth || layout.FrameHeight != current.FrameHeight)
+                    else if (change != QuestDisplayChange.None || layout.FrameWidth != current.FrameWidth
+                             || layout.FrameHeight != current.FrameHeight || layout.ClientWidth != current.ClientWidth
+                             || layout.ClientHeight != current.ClientHeight)
                     {
-                        // 运行中画幅变化时丢弃旧状态，避免沿用旧画幅的坐标继续识别或操作。
-                        return SoloTaskResult.Unverified("识别画面尺寸已变化，已停止操作，请重新运行");
+                        // 运行中窗口移动、尺寸或 DPI 变化：先松键并丢弃旧帧，重置识别状态，按新画幅重新校验后才能继续操作。
+                        if (param.Execute) ReleaseKeys();
+                        var hadDialogue = dialogue is not null;
+                        dialogue?.Dispose();
+                        dialogue = null;
+                        Logger.LogWarning(
+                            "画面环境变化（{Change}）：{Action}，客户区 {OldClientWidth}×{OldClientHeight} → {ClientWidth}×{ClientHeight}，识别帧 {OldFrameWidth}×{OldFrameHeight} → {FrameWidth}×{FrameHeight}（{Aspect}），已按新画幅重新校验；{Allowed}",
+                            QuestDisplayGuard.Describe(change), param.Execute ? "已松键并丢弃旧帧" : "已丢弃旧帧",
+                            layout.ClientWidth, layout.ClientHeight, current.ClientWidth, current.ClientHeight,
+                            layout.FrameWidth, layout.FrameHeight, current.FrameWidth, current.FrameHeight,
+                            current.Aspect, QuestLayout.AllowedSummary);
+                        layout = current;
+                        previous = null;
+                        lastFrame = null;
+                        policy = new QuestPolicy(name);
+                        if (hadDialogue)
+                            return SoloTaskResult.Unverified("画面尺寸或显示器变化时正在剧情中，已释放自动剧情并停止，请重新运行");
                     }
 
                     frame = vision.Observe(capture, current);
                 }
 
+                lastFrame = frame;
                 if (frame != previous)
-                    Logger.LogInformation("任务识别 {Frame}", frame);
+                {
+                    if (param.Execute)
+                        Logger.LogInformation("任务识别 {Frame}", frame);
+                    else
+                        Logger.LogInformation("预览 {Preview}", QuestPreview.Describe(layout!, frame));
+                }
                 previous = frame;
                 if (!param.Execute) continue;
                 ct.ThrowIfCancellationRequested();
@@ -117,7 +153,10 @@ public sealed class AutoQuestTask(GameRuntime runtime, AllConfig config) : ISolo
                         return SoloTaskResult.Unverified("目标未确认、进度停滞或剧情超时，请手动接管");
                 }
             }
-            return param.Execute ? SoloTaskResult.Unverified("达到本次运行时限") : SoloTaskResult.Success("预览结束");
+            if (param.Execute) return SoloTaskResult.Unverified("达到本次运行时限");
+            return layout is null || lastFrame is null
+                ? SoloTaskResult.Success("预览结束")
+                : SoloTaskResult.Success($"预览结束：{QuestPreview.Describe(layout, lastFrame.Value)}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not NormalEndException)
         {
@@ -129,6 +168,9 @@ public sealed class AutoQuestTask(GameRuntime runtime, AllConfig config) : ISolo
             dialogue?.Dispose();
         }
     }
+
+    /// <summary>环境变化或校验失败时先松开可能按住的移动键，避免继续前进。</summary>
+    private static void ReleaseKeys() => InputHub.Foreground.SimulateAction(GIActions.MoveForward, KeyType.KeyUp);
 
     /// <summary>短按前进，按键期间不等待窗口重新激活，取消时立即松键。</summary>
     private static async Task MoveAsync(int meters, CancellationToken ct)
